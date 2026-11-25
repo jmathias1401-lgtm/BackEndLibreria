@@ -43,7 +43,11 @@ public class EmpleadoController {
     })
     @PostMapping
     public ResponseEntity<BaseResponse> save(@RequestBody Empleado empleado) {
-        return new ResponseEntity<>(serviceI.save(empleado), HttpStatus.OK);
+        BaseResponse response = serviceI.save(empleado);
+        if (response.getStatus() != 200) {
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatus()));
+        }
+        return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
     @Operation(summary = "Eliminar empleado", description = "Elimina un empleado por su identificador")
@@ -57,5 +61,19 @@ public class EmpleadoController {
             @Parameter(description = "Identificador único del empleado", required = true, example = "1")
             @PathVariable Long id) {
         return new ResponseEntity<>(serviceI.eliminar(id), HttpStatus.OK);
+    }
+
+    @Operation(summary = "Buscar empleado por usuario", description = "Retorna el empleado que tiene asociado el usuario indicado")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Empleado encontrado"),
+            @ApiResponse(responseCode = "404", description = "No existe empleado para ese usuario")
+    })
+    @GetMapping("/by-usuario/{idusuario}")
+    public ResponseEntity<?> getByUsuarioId(
+            @Parameter(description = "ID del usuario", required = true, example = "2")
+            @PathVariable Long idusuario) {
+        return serviceI.getByUsuarioId(idusuario)
+                .map(e -> ResponseEntity.ok(e))
+                .orElse(ResponseEntity.notFound().build());
     }
 }
