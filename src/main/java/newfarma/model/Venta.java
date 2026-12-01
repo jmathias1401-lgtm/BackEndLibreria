@@ -37,4 +37,19 @@ public class Venta extends AuditableEntity {
     @JoinColumn(name = "tipocomprobante_idtipocomprobante")
     private TipoComprobante tipoComprobante;
 
+    @Column(name = "estado_venta")
+    private String estadoVenta = "COMPLETADA";
+
+    @Column(name = "monto_extornado")
+    private Double montoExtornado = 0.0;
+
+    @Column(name = "motivo_extorno")
+    private String motivoExtorno;
+
+    @Column(name = "fecha_extorno")
+    private Date fechaExtorno;
+
+    @Column(name = "usuario_extorno")
+    private String usuarioExtorno;
+
 }

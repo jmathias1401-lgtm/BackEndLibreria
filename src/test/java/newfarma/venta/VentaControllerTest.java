@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import newfarma.config.JwtAuthFilter;
 import newfarma.config.SecurityConfig;
 import newfarma.utils.BaseResponse;
+import newfarma.venta.dto.ExtornoRequestDto;
 import newfarma.venta.dto.VentaListRequest;
 import newfarma.venta.dto.VentaListResponse;
 import newfarma.venta.dto.VentaRequestDto;
@@ -172,6 +173,51 @@ class VentaControllerTest {
                     .andExpect(status().isBadRequest());
 
             verify(serviceI, never()).eliminar(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("Operación: POST /api/venta/{id}/extorno (Extorno)")
+    class ExtornoTests {
+
+        @Test
+        @DisplayName("Debe procesar extorno válido y retornar HTTP 200")
+        void extornar_WhenValid_ShouldReturn200() throws Exception {
+            ExtornoRequestDto req = ExtornoRequestDto.builder()
+                    .motivo("Cambio de producto")
+                    .usuario("JOSE")
+                    .items(Collections.singletonList(new ExtornoRequestDto.ExtornoItemDto(10L, 1)))
+                    .build();
+
+            BaseResponse resp = BaseResponse.builder()
+                    .code("200")
+                    .status(200)
+                    .idVenta(1L)
+                    .message("Extorno procesado (PARCIAL). Monto devuelto: S/ 10.00")
+                    .build();
+
+            when(serviceI.extornar(eq(1L), any(ExtornoRequestDto.class))).thenReturn(resp);
+
+            mockMvc.perform(post("/api/venta/{id}/extorno", 1L)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(req)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value(200));
+
+            verify(serviceI, times(1)).extornar(eq(1L), any(ExtornoRequestDto.class));
+        }
+
+        @Test
+        @DisplayName("Debe retornar HTTP 400 cuando faltan campos obligatorios en extorno")
+        void extornar_WhenInvalid_ShouldReturn400() throws Exception {
+            ExtornoRequestDto invalid = new ExtornoRequestDto();
+
+            mockMvc.perform(post("/api/venta/{id}/extorno", 1L)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(invalid)))
+                    .andExpect(status().isBadRequest());
+
+            verify(serviceI, never()).extornar(any(), any());
         }
     }
 }

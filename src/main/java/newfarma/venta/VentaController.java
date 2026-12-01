@@ -11,6 +11,7 @@ import jakarta.validation.Valid;
 import newfarma.utils.BaseResponse;
 import newfarma.venta.dto.DashboardKpiResponse;
 import newfarma.venta.dto.EmpleadoRendimientoDto;
+import newfarma.venta.dto.ExtornoRequestDto;
 import newfarma.venta.dto.VentaListRequest;
 import newfarma.venta.dto.VentaListResponse;
 import newfarma.venta.dto.VentaRequestDto;
@@ -64,6 +65,25 @@ public class VentaController {
             @Parameter(description = "Identificador único de la venta", required = true, example = "1")
             @PathVariable Long id) {
         return new ResponseEntity<>(serviceI.eliminar(id), HttpStatus.OK);
+    }
+
+    @Operation(summary = "Extornar o devolver venta", description = "Procesa la devolución total o parcial de productos de una venta, restaurando el stock y registrando en Kardex")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Extorno procesado exitosamente",
+                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = BaseResponse.class))),
+            @ApiResponse(responseCode = "400", description = "Datos inválidos o cantidad excede lo vendido"),
+            @ApiResponse(responseCode = "404", description = "Venta no encontrada")
+    })
+    @PostMapping("/{id}/extorno")
+    public ResponseEntity<BaseResponse> extornar(
+            @Parameter(description = "Identificador único de la venta", required = true, example = "1")
+            @PathVariable Long id,
+            @Valid @RequestBody ExtornoRequestDto request) {
+        BaseResponse response = serviceI.extornar(id, request);
+        if (response.getStatus() != 200) {
+            return new ResponseEntity<>(response, HttpStatus.valueOf(response.getStatus()));
+        }
+        return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
     @Operation(summary = "Obtener KPIs de ventas e inventario en tiempo real", description = "Calcula métricas clave del día, mes, caja, flujo horario y alertas de stock")

@@ -1,12 +1,16 @@
 package newfarma.venta;
 
 import jakarta.persistence.EntityNotFoundException;
-import newfarma.model.Persona;
+import newfarma.detalleventa.DetalleVentaRepositoryJPA;
+import newfarma.kardex.KardexRepositoryJPA;
+import newfarma.model.Kardex;
 import newfarma.model.Producto;
 import newfarma.model.Venta;
+import newfarma.model.detalleventa;
 import newfarma.productos.ProductoRepositoryJPA;
 import newfarma.venta.dto.DashboardKpiResponse;
 import newfarma.venta.dto.EmpleadoRendimientoDto;
+import newfarma.venta.dto.ExtornoRequestDto;
 import newfarma.venta.dto.VentaListRequest;
 import newfarma.venta.dto.VentaListResponse;
 import newfarma.venta.dto.VentaRequestDto;
@@ -14,12 +18,17 @@ import newfarma.utils.BaseResponse;
 import newfarma.utils.PageableUtils;
 import org.springframework.data.domain.Pageable;
 import org.springframework.http.HttpStatus;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 @Service
 @Transactional(readOnly = true)
@@ -27,11 +36,19 @@ public class VentaService implements VentaServiceI {
     private final ventaRepository repository;
     private final VentaRepositoryJPA ventaRepositoryJPA;
     private final ProductoRepositoryJPA productoRepositoryJPA;
+    private final DetalleVentaRepositoryJPA detalleVentaRepositoryJPA;
+    private final KardexRepositoryJPA kardexRepositoryJPA;
 
-    public VentaService(VentaRepositoryJPA ventaRepositoryJPA, ventaRepository repository, ProductoRepositoryJPA productoRepositoryJPA){
+    public VentaService(VentaRepositoryJPA ventaRepositoryJPA,
+                        ventaRepository repository,
+                        ProductoRepositoryJPA productoRepositoryJPA,
+                        DetalleVentaRepositoryJPA detalleVentaRepositoryJPA,
+                        KardexRepositoryJPA kardexRepositoryJPA) {
         this.ventaRepositoryJPA = ventaRepositoryJPA;
         this.repository = repository;
         this.productoRepositoryJPA = productoRepositoryJPA;
+        this.detalleVentaRepositoryJPA = detalleVentaRepositoryJPA;
+        this.kardexRepositoryJPA = kardexRepositoryJPA;
     }
 
     @Override
@@ -98,6 +115,12 @@ public class VentaService implements VentaServiceI {
             if (venta.getFechaventa() == null) {
                 venta.setFechaventa(new java.util.Date());
             }
+            if (venta.getEstadoVenta() == null) {
+                venta.setEstadoVenta("COMPLETADA");
+            }
+            if (venta.getMontoExtornado() == null) {
+                venta.setMontoExtornado(0.0);
+            }
             boolean existName = ventaRepositoryJPA.existsVentaByCorrelativo(venta.getCorrelativo());
             if (!existName){
                Long idventa = ventaRepositoryJPA.save(venta).getIdventa();
@@ -111,6 +134,148 @@ public class VentaService implements VentaServiceI {
         }
 
         return response;
+    }
+
+    /**
+     * Procesa la devolución total o parcial de una venta:
+     * actualiza unidades devueltas, restaura stock de productos, registra Kardex EXTORNO
+     * y recalcula el neto facturado/comisionable en la venta.
+     */
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public BaseResponse extornar(Long idVenta, ExtornoRequestDto request) {
+        Venta venta = ventaRepositoryJPA.findById(idVenta)
+                .orElseThrow(() -> new EntityNotFoundException("Venta no encontrada con ID: " + idVenta));
+
+        if ("EXTORNADO".equalsIgnoreCase(venta.getEstadoVenta())) {
+            return BaseResponse.builder()
+                    .status(400)
+                    .code(String.valueOf(HttpStatus.BAD_REQUEST))
+                    .message("Esta venta ya se encuentra extornada en su totalidad.")
+                    .build();
+        }
+
+        List<detalleventa> detalles = detalleVentaRepositoryJPA.listDetalleVentaById(idVenta.intValue());
+        if (detalles == null || detalles.isEmpty()) {
+            return BaseResponse.builder()
+                    .status(400)
+                    .code(String.valueOf(HttpStatus.BAD_REQUEST))
+                    .message("La venta no tiene ítems registrados para extornar.")
+                    .build();
+        }
+
+        Map<Long, detalleventa> detallePorId = detalles.stream()
+                .collect(Collectors.toMap(detalleventa::getIddetalleventa, d -> d));
+
+        String usuarioResp = resolveUsuarioResponsable(request.getUsuario());
+        String comprobanteRef = (venta.getSerie() != null ? venta.getSerie() : "")
+                + "-" + (venta.getCorrelativo() != null ? venta.getCorrelativo() : "");
+        String motivoLimpio = request.getMotivo().trim();
+
+        double montoDevolucionItems = 0.0;
+
+        for (ExtornoRequestDto.ExtornoItemDto item : request.getItems()) {
+            detalleventa det = detallePorId.get(item.getIdDetalleVenta());
+            if (det == null) {
+                return BaseResponse.builder()
+                        .status(400)
+                        .code(String.valueOf(HttpStatus.BAD_REQUEST))
+                        .message("El ítem #" + item.getIdDetalleVenta() + " no pertenece a la venta #" + idVenta)
+                        .build();
+            }
+
+            int vendidas = det.getUnidades() != null ? det.getUnidades() : 0;
+            int yaDevueltas = det.getUnidadesDevueltas() != null ? det.getUnidadesDevueltas() : 0;
+            int disponibles = vendidas - yaDevueltas;
+
+            if (item.getCantidadDevolver() <= 0 || item.getCantidadDevolver() > disponibles) {
+                String nombreProd = det.getProducto() != null ? det.getProducto().getNombre() : "Producto";
+                return BaseResponse.builder()
+                        .status(400)
+                        .code(String.valueOf(HttpStatus.BAD_REQUEST))
+                        .message("Cantidad inválida para '" + nombreProd + "'. Máximo disponible para devolución: " + disponibles)
+                        .build();
+            }
+
+            double totalLinea = det.getTotal() != null ? det.getTotal()
+                    : ((det.getCostounidad() != null ? det.getCostounidad() : 0.0) * vendidas);
+
+            double montoItem;
+            if (yaDevueltas == 0 && item.getCantidadDevolver() == vendidas) {
+                montoItem = totalLinea;
+            } else {
+                double precioUnitarioEfectivo = vendidas > 0 ? (totalLinea / vendidas) : 0.0;
+                montoItem = Math.round(precioUnitarioEfectivo * item.getCantidadDevolver() * 100.0) / 100.0;
+            }
+            montoDevolucionItems += montoItem;
+
+            det.setUnidadesDevueltas(yaDevueltas + item.getCantidadDevolver());
+            detalleVentaRepositoryJPA.save(det);
+
+            Producto producto = det.getProducto();
+            if (producto != null) {
+                int stockAnterior = producto.getStock() != null ? producto.getStock() : 0;
+                int stockNuevo = stockAnterior + item.getCantidadDevolver();
+                producto.setStock(stockNuevo);
+                productoRepositoryJPA.save(producto);
+
+                Kardex kardex = Kardex.builder()
+                        .producto(producto)
+                        .fecha(LocalDateTime.now())
+                        .tipoOperacion("EXTORNO")
+                        .motivo("Extorno Venta #" + idVenta + " (" + comprobanteRef + "): " + motivoLimpio)
+                        .cantidad(item.getCantidadDevolver())
+                        .stockAnterior(stockAnterior)
+                        .stockNuevo(stockNuevo)
+                        .usuario(usuarioResp)
+                        .build();
+                kardexRepositoryJPA.save(kardex);
+            }
+        }
+
+        boolean todosDevueltos = detalles.stream()
+                .allMatch(d -> (d.getUnidadesDevueltas() != null ? d.getUnidadesDevueltas() : 0)
+                        >= (d.getUnidades() != null ? d.getUnidades() : 0));
+
+        double totalActual = venta.getCostoventa() != null ? venta.getCostoventa() : 0.0;
+        double montoDevolucion = todosDevueltos
+                ? totalActual
+                : Math.min(totalActual, Math.round(montoDevolucionItems * 100.0) / 100.0);
+
+        double nuevoTotal = todosDevueltos
+                ? 0.0
+                : Math.max(0.0, Math.round((totalActual - montoDevolucion) * 100.0) / 100.0);
+        double nuevoSubtotal = Math.round((nuevoTotal / 1.18) * 100.0) / 100.0;
+        double nuevoIgv = Math.round((nuevoTotal - nuevoSubtotal) * 100.0) / 100.0;
+
+        venta.setCostoventa(nuevoTotal);
+        venta.setSubtotal(nuevoSubtotal);
+        venta.setIgv(nuevoIgv);
+        venta.setMontoExtornado(Math.round(((venta.getMontoExtornado() != null ? venta.getMontoExtornado() : 0.0) + montoDevolucion) * 100.0) / 100.0);
+        venta.setEstadoVenta(todosDevueltos ? "EXTORNADO" : "EXTORNADO_PARCIAL");
+        venta.setMotivoExtorno(motivoLimpio);
+        venta.setFechaExtorno(new Date());
+        venta.setUsuarioExtorno(usuarioResp);
+        ventaRepositoryJPA.save(venta);
+
+        return BaseResponse.builder()
+                .status(200)
+                .code(String.valueOf(HttpStatus.OK))
+                .idVenta(idVenta)
+                .message(String.format("Extorno procesado (%s). Monto devuelto: S/ %.2f",
+                        todosDevueltos ? "TOTAL" : "PARCIAL", montoDevolucion))
+                .build();
+    }
+
+    private String resolveUsuarioResponsable(String usuarioParam) {
+        if (usuarioParam != null && !usuarioParam.isBlank()) {
+            return usuarioParam.trim();
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth != null && auth.getName() != null && !"anonymousUser".equals(auth.getName())) {
+            return auth.getName();
+        }
+        return "Administrador";
     }
 
     @Override

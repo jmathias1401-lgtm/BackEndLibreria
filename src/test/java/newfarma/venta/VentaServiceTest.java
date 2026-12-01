@@ -1,9 +1,15 @@
 package newfarma.venta;
 
 import jakarta.persistence.EntityNotFoundException;
+import newfarma.detalleventa.DetalleVentaRepositoryJPA;
+import newfarma.kardex.KardexRepositoryJPA;
+import newfarma.model.Kardex;
+import newfarma.model.Producto;
 import newfarma.model.Venta;
+import newfarma.model.detalleventa;
 import newfarma.productos.ProductoRepositoryJPA;
 import newfarma.venta.dto.DashboardKpiResponse;
+import newfarma.venta.dto.ExtornoRequestDto;
 import newfarma.venta.dto.VentaListRequest;
 import newfarma.venta.dto.VentaListResponse;
 import newfarma.utils.BaseResponse;
@@ -23,6 +29,8 @@ class VentaServiceTest {
     @Mock private ventaRepository repository;
     @Mock private VentaRepositoryJPA ventaRepositoryJPA;
     @Mock private ProductoRepositoryJPA productoRepositoryJPA;
+    @Mock private DetalleVentaRepositoryJPA detalleVentaRepositoryJPA;
+    @Mock private KardexRepositoryJPA kardexRepositoryJPA;
     @InjectMocks private VentaService service;
     private Venta sample;
 
@@ -142,6 +150,117 @@ class VentaServiceTest {
             assertThat(dto.getVentasMes()).isEqualTo(3000.0);
             assertThat(dto.getVentasAnio()).isEqualTo(15000.0);
             assertThat(dto.getTotalTransacciones()).isEqualTo(45);
+        }
+    }
+
+    @Nested @DisplayName("extornar()") class ExtornoTests {
+        @Test @DisplayName("Procesa extorno parcial, restaura stock, registra Kardex y recalcula totales")
+        void extornar_PartialReturn_ShouldRestoreStockAndUpdateTotals() {
+            sample.setCostoventa(100.0);
+            sample.setSubtotal(84.75);
+            sample.setIgv(15.25);
+            sample.setEstadoVenta("COMPLETADA");
+            sample.setMontoExtornado(0.0);
+
+            Producto prod = new Producto();
+            prod.setIdproducto(10L);
+            prod.setNombre("Cuaderno A4");
+            prod.setStock(5);
+
+            detalleventa det = new detalleventa();
+            det.setIddetalleventa(50L);
+            det.setVenta(sample);
+            det.setProducto(prod);
+            det.setUnidades(4);
+            det.setUnidadesDevueltas(0);
+            det.setCostounidad(25.0);
+            det.setTotal(100.0);
+
+            ExtornoRequestDto req = ExtornoRequestDto.builder()
+                    .motivo("Cambio de producto")
+                    .usuario("JOSE")
+                    .items(List.of(new ExtornoRequestDto.ExtornoItemDto(50L, 1)))
+                    .build();
+
+            when(ventaRepositoryJPA.findById(1L)).thenReturn(Optional.of(sample));
+            when(detalleVentaRepositoryJPA.listDetalleVentaById(1)).thenReturn(List.of(det));
+
+            BaseResponse res = service.extornar(1L, req);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(prod.getStock()).isEqualTo(6);
+            assertThat(det.getUnidadesDevueltas()).isEqualTo(1);
+            assertThat(sample.getCostoventa()).isEqualTo(75.0);
+            assertThat(sample.getMontoExtornado()).isEqualTo(25.0);
+            assertThat(sample.getEstadoVenta()).isEqualTo("EXTORNADO_PARCIAL");
+            verify(kardexRepositoryJPA, times(1)).save(any(Kardex.class));
+        }
+
+        @Test @DisplayName("Procesa extorno total dejando total neto en 0 y estado EXTORNADO")
+        void extornar_FullReturn_ShouldZeroTotalsAndMarkExtornado() {
+            sample.setCostoventa(50.0);
+            sample.setEstadoVenta("COMPLETADA");
+            sample.setMontoExtornado(0.0);
+
+            Producto prod = new Producto();
+            prod.setIdproducto(10L);
+            prod.setNombre("Lapicero");
+            prod.setStock(10);
+
+            detalleventa det = new detalleventa();
+            det.setIddetalleventa(60L);
+            det.setVenta(sample);
+            det.setProducto(prod);
+            det.setUnidades(2);
+            det.setUnidadesDevueltas(0);
+            det.setCostounidad(25.0);
+            det.setTotal(50.0);
+
+            ExtornoRequestDto req = ExtornoRequestDto.builder()
+                    .motivo("Disconformidad del cliente")
+                    .usuario("JOSE")
+                    .items(List.of(new ExtornoRequestDto.ExtornoItemDto(60L, 2)))
+                    .build();
+
+            when(ventaRepositoryJPA.findById(1L)).thenReturn(Optional.of(sample));
+            when(detalleVentaRepositoryJPA.listDetalleVentaById(1)).thenReturn(List.of(det));
+
+            BaseResponse res = service.extornar(1L, req);
+
+            assertThat(res.getStatus()).isEqualTo(200);
+            assertThat(prod.getStock()).isEqualTo(12);
+            assertThat(sample.getCostoventa()).isEqualTo(0.0);
+            assertThat(sample.getMontoExtornado()).isEqualTo(50.0);
+            assertThat(sample.getEstadoVenta()).isEqualTo("EXTORNADO");
+        }
+
+        @Test @DisplayName("Rechaza si la cantidad a devolver supera lo disponible")
+        void extornar_ExceedingQuantity_ShouldReturn400() {
+            sample.setCostoventa(50.0);
+            sample.setEstadoVenta("COMPLETADA");
+
+            Producto prod = new Producto();
+            prod.setNombre("Lapicero");
+
+            detalleventa det = new detalleventa();
+            det.setIddetalleventa(60L);
+            det.setProducto(prod);
+            det.setUnidades(2);
+            det.setUnidadesDevueltas(1);
+
+            ExtornoRequestDto req = ExtornoRequestDto.builder()
+                    .motivo("Devolución")
+                    .items(List.of(new ExtornoRequestDto.ExtornoItemDto(60L, 2)))
+                    .build();
+
+            when(ventaRepositoryJPA.findById(1L)).thenReturn(Optional.of(sample));
+            when(detalleVentaRepositoryJPA.listDetalleVentaById(1)).thenReturn(List.of(det));
+
+            BaseResponse res = service.extornar(1L, req);
+
+            assertThat(res.getStatus()).isEqualTo(400);
+            verify(productoRepositoryJPA, never()).save(any());
+            verify(kardexRepositoryJPA, never()).save(any());
         }
     }
 }
