@@ -28,4 +28,7 @@ public class detalleventa {
     @ManyToOne
     @JoinColumn(name = "producto_idproducto")
     private Producto producto;
+
+    @Column(name = "unidades_devueltas")
+    private Integer unidadesDevueltas = 0;
 }

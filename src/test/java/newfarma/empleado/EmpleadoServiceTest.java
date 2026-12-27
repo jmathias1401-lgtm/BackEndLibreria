@@ -20,6 +20,9 @@ import static org.mockito.Mockito.*;
 class EmpleadoServiceTest {
     @Mock private EmpleadoRepository repository;
     @Mock private EmpleadoRepositoryJPA repositoryJPA;
+    @Mock private newfarma.persona.PersonaRepositoryJPA personaRepositoryJPA;
+    @Mock private newfarma.usuario.UsuarioRepositoryJPA usuarioRepositoryJPA;
+    @Mock private org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
     @InjectMocks private EmpleadoService service;
     private Empleado sample;
 

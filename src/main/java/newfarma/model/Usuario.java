@@ -26,7 +26,7 @@ public class Usuario implements UserDetails {
     private String nombreusuario;
     private String clave;
     private Date fechacreacion;
-    @ManyToOne(cascade = CascadeType.MERGE)
+    @ManyToOne
     @JoinColumn(name = "cargo_idcargo")
     private Cargo cargo;
     //////// para eliminacion en cascada

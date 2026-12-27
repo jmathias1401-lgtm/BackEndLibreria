@@ -6,7 +6,7 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 @Entity
-@Table(name="empleado")
+@Table(name = "empleado")
 @Data
 @AllArgsConstructor
 @NoArgsConstructor
@@ -14,7 +14,8 @@ public class Empleado {
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long idempleado;
-    @ManyToOne(cascade = CascadeType.MERGE)
+
+    @ManyToOne
     @JoinColumn(name = "estado_idestado")
     private Estado estado;
 
