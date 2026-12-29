@@ -34,6 +34,7 @@ public class Usuario implements UserDetails {
     private List<Token> tokens;
 
     ////////
+    @com.fasterxml.jackson.annotation.JsonIgnore
     @Override
     public Collection<? extends GrantedAuthority> getAuthorities() {
         return List.of(new SimpleGrantedAuthority(cargo.getNombrecargo()));

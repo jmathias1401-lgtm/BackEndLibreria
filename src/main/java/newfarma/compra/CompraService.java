@@ -78,8 +78,8 @@ public class CompraService implements CompraServiceI {
             if (existName) {
                 response = BaseResponse.builder().status(500).code(String.valueOf(HttpStatus.INTERNAL_SERVER_ERROR)).message("NOT SUCESS").build();
             } else {
-                compraRepositoryJPA.save(compra);
-                response = BaseResponse.builder().status(200).code(String.valueOf(HttpStatus.OK)).message("SAVED SUCESSFULLY").build();
+                Compra savedCompra = compraRepositoryJPA.save(compra);
+                response = BaseResponse.builder().status(200).code(String.valueOf(HttpStatus.OK)).message("SAVED SUCESSFULLY").idCompra(savedCompra.getIdcompra()).build();
             }
         }
         return response;
