@@ -76,6 +76,22 @@ public class ventaRepository extends BaseRepository {
             predicates.add(builder.equal(root.get("empleado").get("idempleado"), params.getIdEmpleado()));
         }
 
+        if (params.getCondicionPago() != null && !params.getCondicionPago().isBlank()) {
+            String cp = params.getCondicionPago().trim().toUpperCase();
+            if ("CREDITO".equals(cp)) {
+                predicates.add(builder.equal(builder.upper(root.get("condicionPago")), "CREDITO"));
+            } else if ("CONTADO".equals(cp)) {
+                predicates.add(builder.or(
+                        builder.isNull(root.get("condicionPago")),
+                        builder.notEqual(builder.upper(root.get("condicionPago")), "CREDITO")
+                ));
+            }
+        }
+
+        if (params.getMetodoPago() != null && !params.getMetodoPago().isBlank()) {
+            predicates.add(builder.equal(builder.upper(root.get("metodoPago")), params.getMetodoPago().trim().toUpperCase()));
+        }
+
         return executePaginatedQuery(entityManager, query, root, builder, predicates, mode, params.getOffset(), params.getXpage());
     }
 }

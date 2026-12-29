@@ -16,4 +16,6 @@ public class VentaListRequest {
     String fechaFin;
     Long idTipoComprobante;
     Long idEmpleado;
+    String condicionPago;
+    String metodoPago;
 }
