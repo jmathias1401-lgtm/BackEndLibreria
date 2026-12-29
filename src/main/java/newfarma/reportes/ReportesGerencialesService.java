@@ -75,18 +75,23 @@ public class ReportesGerencialesService {
     public PulsoEjecutivoDto obtenerPulsoEjecutivo() {
         ConfiguracionMeta cfg = obtenerConfiguracion();
 
-        // Ventas netas hoy y mismo día semana pasada
+        // Ventas netas cobradas hoy (CONTADO), crédito emitido hoy (aparte, no entra a caja) y mismo día semana pasada
         Map<String, Object> hoyRow = jdbcTemplate.queryForMap(
                 "SELECT " +
-                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') THEN costoventa ELSE 0 END), 0) AS netas_hoy, " +
-                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') THEN 1 ELSE 0 END), 0) AS cnt_hoy, " +
-                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = DATE_SUB(CURRENT_DATE, INTERVAL 7 DAY) AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') THEN costoventa ELSE 0 END), 0) AS netas_sem_pasada, " +
+                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO') THEN costoventa ELSE 0 END), 0) AS netas_hoy, " +
+                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO') THEN 1 ELSE 0 END), 0) AS cnt_hoy, " +
+                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND condicion_pago = 'CREDITO' THEN costoventa ELSE 0 END), 0) AS credito_hoy, " +
+                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND condicion_pago = 'CREDITO' THEN 1 ELSE 0 END), 0) AS credito_cnt_hoy, " +
+                "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = DATE_SUB(CURRENT_DATE, INTERVAL 7 DAY) AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO') THEN costoventa ELSE 0 END), 0) AS netas_sem_pasada, " +
                 "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND estado_venta IN ('EXTORNADO', 'EXTORNADO_PARCIAL') THEN 1 ELSE 0 END), 0) AS anul_cnt, " +
                 "  COALESCE(SUM(CASE WHEN DATE(fechaventa) = CURRENT_DATE AND estado_venta IN ('EXTORNADO', 'EXTORNADO_PARCIAL') THEN COALESCE(monto_extornado, 0) ELSE 0 END), 0) AS anul_monto " +
                 "FROM venta");
 
         double ventasHoy = toDouble(hoyRow.get("netas_hoy"));
         int cntHoy = toInt(hoyRow.get("cnt_hoy"));
+        double creditoHoyMonto = round2(toDouble(hoyRow.get("credito_hoy")));
+        int creditoHoyCantidad = toInt(hoyRow.get("credito_cnt_hoy"));
+        double facturadoTotalHoy = round2(ventasHoy + creditoHoyMonto);
         double ventasSemPasada = toDouble(hoyRow.get("netas_sem_pasada"));
         int anulacionesCnt = toInt(hoyRow.get("anul_cnt"));
         double anulacionesMonto = toDouble(hoyRow.get("anul_monto"));
@@ -159,12 +164,14 @@ public class ReportesGerencialesService {
         double margenRef = baseVentaHoy > 0 ? margenRealHoyPct : margenRealMesPct;
         String semaforoMargen = evaluarSemaforoMargen(margenRef, cfg.getMargenMinimoAlerta());
 
-        // Desglose por medio de pago hoy
+        // Desglose por medio de pago hoy (solo CONTADO para cuadrar caja real)
         List<Map<String, Object>> pagoRows = jdbcTemplate.queryForList(
                 "SELECT COALESCE(NULLIF(TRIM(metodo_pago), ''), 'EFECTIVO') AS metodo, " +
                 "       COUNT(*) AS cnt, COALESCE(SUM(costoventa), 0) AS monto " +
                 "FROM venta " +
-                "WHERE DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') " +
+                "WHERE DATE(fechaventa) = CURRENT_DATE " +
+                "  AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') " +
+                "  AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO') " +
                 "GROUP BY COALESCE(NULLIF(TRIM(metodo_pago), ''), 'EFECTIVO') " +
                 "ORDER BY monto DESC");
 
@@ -329,6 +336,9 @@ public class ReportesGerencialesService {
                 .digitalHoy(round2(digitalHoy))
                 .efectivoPct(efectivoPct)
                 .digitalPct(digitalPct)
+                .creditoHoyMonto(creditoHoyMonto)
+                .creditoHoyCantidad(creditoHoyCantidad)
+                .facturadoTotalHoy(facturadoTotalHoy)
                 .desglosePagosHoy(desglosePagos)
                 .anulacionesHoyCantidad(anulacionesCnt)
                 .anulacionesHoyMonto(round2(anulacionesMonto))

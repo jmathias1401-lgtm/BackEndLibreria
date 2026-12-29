@@ -32,11 +32,14 @@ public class PulsoEjecutivoDto {
     private Double coberturaCostoRealPct;
     private String semaforoMargen;
 
-    // 3. Desglose por Medio de Pago
+    // 3. Desglose por Medio de Pago (solo Contado / ingresado a caja)
     private Double efectivoHoy;
     private Double digitalHoy;
     private Double efectivoPct;
     private Double digitalPct;
+    private Double creditoHoyMonto;
+    private Integer creditoHoyCantidad;
+    private Double facturadoTotalHoy;
     private List<MetodoPagoItem> desglosePagosHoy;
 
     // 4. Alertas de Anulaciones y Descuentos

@@ -12,13 +12,13 @@ public interface VentaRepositoryJPA extends JpaRepository<Venta,Long> {
     public List<Venta> findByNombre(String nombre);
     public boolean existsVentaByCorrelativo(String dni);
 
-    @Query(value = "SELECT COALESCE(SUM(costoventa), 0), COUNT(*) FROM venta WHERE DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO')", nativeQuery = true)
+    @Query(value = "SELECT COALESCE(SUM(costoventa), 0), COUNT(*) FROM venta WHERE DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO')", nativeQuery = true)
     public List<Object[]> getVentasHoySummary();
 
     @Query(value = "SELECT COALESCE(SUM(costoventa), 0), COUNT(*) FROM venta WHERE YEAR(fechaventa) = YEAR(CURRENT_DATE) AND MONTH(fechaventa) = MONTH(CURRENT_DATE) AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO')", nativeQuery = true)
     public List<Object[]> getVentasMesSummary();
 
-    @Query(value = "SELECT HOUR(fechaventa) as h, COUNT(*) as c, COALESCE(SUM(costoventa), 0) as s FROM venta WHERE DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') GROUP BY HOUR(fechaventa) ORDER BY h ASC", nativeQuery = true)
+    @Query(value = "SELECT HOUR(fechaventa) as h, COUNT(*) as c, COALESCE(SUM(costoventa), 0) as s FROM venta WHERE DATE(fechaventa) = CURRENT_DATE AND (estado_venta IS NULL OR estado_venta <> 'EXTORNADO') AND (condicion_pago IS NULL OR condicion_pago <> 'CREDITO') GROUP BY HOUR(fechaventa) ORDER BY h ASC", nativeQuery = true)
     public List<Object[]> getVentasPorHoraHoy();
 
     @Query(value = "SELECT COALESCE(tc.nombrecomprobante, 'TICKET') as tc_nombre, COUNT(*) as cnt, COALESCE(SUM(v.costoventa), 0) as sm " +
