@@ -42,7 +42,13 @@ public class JwtAuthFilter extends OncePerRequestFilter {
             return;
         }
         final String jwtToken = authHeader.substring(7);
-        final String name = jwtService.extractUsername(jwtToken);
+        final String name;
+        try {
+            name = jwtService.extractUsername(jwtToken);
+        } catch (Exception e) {
+            filterChain.doFilter(httpServletRequest, httpServletResponse);
+            return;
+        }
         if (name != null && SecurityContextHolder.getContext().getAuthentication() == null) {
             UserDetails userDetails = this.userDetailsService.loadUserByUsername(name);
             var isTokenValid = tokenRepository.findByToken(jwtToken)
