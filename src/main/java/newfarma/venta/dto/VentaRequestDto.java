@@ -72,4 +72,34 @@ public class VentaRequestDto {
     @JsonProperty("tipoComprobante")
     @JsonAlias({"tipocomprobante", "tipoComprobante"})
     private TipoComprobante tipoComprobante;
+
+    @Schema(description = "Medio de pago utilizado (EFECTIVO, YAPE, PLIN, TARJETA, TRANSFERENCIA)", example = "EFECTIVO")
+    @JsonProperty("metodoPago")
+    @JsonAlias({"metodo_pago", "metodoPago"})
+    private String metodoPago;
+
+    @Schema(description = "Condición de pago (CONTADO o CREDITO)", example = "CONTADO")
+    @JsonProperty("condicionPago")
+    @JsonAlias({"condicion_pago", "condicionPago"})
+    private String condicionPago;
+
+    @Schema(description = "Fecha de vencimiento para ventas al crédito")
+    @JsonProperty("fechaVencimientoPago")
+    @JsonAlias({"fecha_vencimiento_pago", "fechaVencimientoPago"})
+    private Date fechaVencimientoPago;
+
+    @Schema(description = "Saldo pendiente de cobro cuando la venta es al crédito", example = "0.0")
+    @JsonProperty("saldoPendiente")
+    @JsonAlias({"saldo_pendiente", "saldoPendiente"})
+    private Double saldoPendiente;
+
+    @Schema(description = "Estado de envío del comprobante electrónico (ACEPTADO, PENDIENTE, RECHAZADO, NO_APLICA)", example = "ACEPTADO")
+    @JsonProperty("estadoSunat")
+    @JsonAlias({"estado_sunat", "estadoSunat"})
+    private String estadoSunat;
+
+    @Schema(description = "Observación o error de emisión electrónica")
+    @JsonProperty("observacionSunat")
+    @JsonAlias({"observacion_sunat", "observacionSunat"})
+    private String observacionSunat;
 }

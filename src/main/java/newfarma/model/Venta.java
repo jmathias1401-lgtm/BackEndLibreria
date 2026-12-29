@@ -52,4 +52,22 @@ public class Venta extends AuditableEntity {
     @Column(name = "usuario_extorno")
     private String usuarioExtorno;
 
+    @Column(name = "metodo_pago")
+    private String metodoPago = "EFECTIVO";
+
+    @Column(name = "condicion_pago")
+    private String condicionPago = "CONTADO";
+
+    @Column(name = "fecha_vencimiento_pago")
+    private Date fechaVencimientoPago;
+
+    @Column(name = "saldo_pendiente")
+    private Double saldoPendiente = 0.0;
+
+    @Column(name = "estado_sunat")
+    private String estadoSunat = "ACEPTADO";
+
+    @Column(name = "observacion_sunat")
+    private String observacionSunat;
+
 }

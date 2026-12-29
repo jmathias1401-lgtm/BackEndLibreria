@@ -86,7 +86,38 @@ public class VentaService implements VentaServiceI {
         venta.setCliente(ventaDto.getCliente());
         venta.setEmpleado(ventaDto.getEmpleado());
         venta.setTipoComprobante(ventaDto.getTipoComprobante());
+        venta.setMetodoPago(normalizarMetodoPago(ventaDto.getMetodoPago()));
+        String cond = (ventaDto.getCondicionPago() != null && !ventaDto.getCondicionPago().isBlank())
+                ? ventaDto.getCondicionPago().trim().toUpperCase()
+                : "CONTADO";
+        venta.setCondicionPago(cond);
+        venta.setFechaVencimientoPago(ventaDto.getFechaVencimientoPago());
+        if ("CREDITO".equals(cond)) {
+            venta.setSaldoPendiente(ventaDto.getSaldoPendiente() != null ? ventaDto.getSaldoPendiente() : ventaDto.getCostoVenta());
+        } else {
+            venta.setSaldoPendiente(0.0);
+        }
+        venta.setEstadoSunat(resolverEstadoSunatInicial(ventaDto.getEstadoSunat(), ventaDto.getTipoComprobante()));
+        venta.setObservacionSunat(ventaDto.getObservacionSunat());
         return save(venta);
+    }
+
+    private String normalizarMetodoPago(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return "EFECTIVO";
+        }
+        return raw.trim().toUpperCase();
+    }
+
+    private String resolverEstadoSunatInicial(String raw, newfarma.model.TipoComprobante tc) {
+        if (raw != null && !raw.isBlank()) {
+            return raw.trim().toUpperCase();
+        }
+        if (tc != null && tc.getIdtipocomprobante() != null &&
+                (tc.getIdtipocomprobante() == 1L || tc.getIdtipocomprobante() == 2L)) {
+            return "ACEPTADO";
+        }
+        return "NO_APLICA";
     }
 
     @Override
@@ -120,6 +151,18 @@ public class VentaService implements VentaServiceI {
             }
             if (venta.getMontoExtornado() == null) {
                 venta.setMontoExtornado(0.0);
+            }
+            if (venta.getMetodoPago() == null || venta.getMetodoPago().isBlank()) {
+                venta.setMetodoPago("EFECTIVO");
+            }
+            if (venta.getCondicionPago() == null || venta.getCondicionPago().isBlank()) {
+                venta.setCondicionPago("CONTADO");
+            }
+            if (venta.getSaldoPendiente() == null) {
+                venta.setSaldoPendiente(0.0);
+            }
+            if (venta.getEstadoSunat() == null || venta.getEstadoSunat().isBlank()) {
+                venta.setEstadoSunat("NO_APLICA");
             }
             boolean existName = ventaRepositoryJPA.existsVentaByCorrelativo(venta.getCorrelativo());
             if (!existName){
