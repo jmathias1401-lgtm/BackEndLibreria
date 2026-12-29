@@ -12,4 +12,10 @@ public class ProductListRequest {
     String codbarra;
     String search;
     int id;
+    Long idLaboratorio;
+    Long idPresentacion;
+    Double precioMin;
+    Double precioMax;
+    Boolean soloConStock;
+    String sortBy;
 }

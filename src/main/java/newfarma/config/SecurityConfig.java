@@ -48,6 +48,7 @@ public class SecurityConfig {
                         "/api/detalleventa/trazabilidad/**",
                         "/api/venta/kpis-tiempo-real",
                         "/api/venta/rendimiento-empleados",
+                        "/api/marketing/**",
                         "/api/check/**",
                         "/",
                         "/v3/api-docs/**",
@@ -57,7 +58,7 @@ public class SecurityConfig {
                         "/swagger-resources/**",
                         "/webjars/**")
                         .permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/producto")
+                        .requestMatchers(HttpMethod.GET, "/api/producto/**", "/api/laboratorio/**", "/api/presentacion/**", "/api/unidadmedida/**")
                         .permitAll()
                         .anyRequest()
                         .authenticated()
